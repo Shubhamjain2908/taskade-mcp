@@ -510,13 +510,17 @@ describe('the command line entry point', () => {
     );
   }
 
-  function toolNames(stdout: string): string[] {
+  function listedTools(stdout: string): { name: string; inputSchema: unknown }[] {
     const response = stdout
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line))
       .find((message) => message.id === 2);
-    return response.result.tools.map((tool: { name: string }) => tool.name);
+    return response.result.tools;
+  }
+
+  function toolNames(stdout: string): string[] {
+    return listedTools(stdout).map((tool) => tool.name);
   }
 
   it('serves the tools of the hosted server by default, and exits when stdin closes', async () => {
@@ -683,6 +687,12 @@ describe('the command line entry point', () => {
       // The file holds the tool list of version 0.2.1, in order. Legacy mode must not change it.
       await expect(`${JSON.stringify(toolNames(stdout), null, 2)}\n`).toMatchFileSnapshot(
         './__snapshots__/legacy-tool-names.json',
+      );
+      // The file holds the full input schema of each tool, so a change in the Zod conversion shows in review.
+      const schemas = listedTools(stdout).map(({ name, inputSchema }) => ({ name, inputSchema }));
+      expect(schemas.every((tool) => tool.inputSchema != null)).toBe(true);
+      await expect(`${JSON.stringify(schemas, null, 2)}\n`).toMatchFileSnapshot(
+        './__snapshots__/legacy-tool-input-schemas.json',
       );
       expect(mock.headers).toHaveLength(0);
     },
